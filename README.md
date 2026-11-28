@@ -1,132 +1,81 @@
-# Autonomous Navigation Robot - ROS2
+# autonomous-nav-ros2
 
-A ROS2 project implementing autonomous navigation with waypoint following and obstacle avoidance using TurtleBot3 simulation.
+A TurtleBot3 in Gazebo that drives through a list of waypoints and dodges obstacles using the LiDAR. Written as a single Python node on ROS 2 Jazzy while I was learning ROS 2.
 
-## Demo Videos
+No Nav2 and no map. The node reads `/odom` and `/scan` and publishes velocity commands on `/cmd_vel` directly.
 
-**Waypoint Navigation with RViz Visualization:**
-[![Waypoint Navigation Demo](https://img.youtube.com/vi/V0O-TULP-uc/0.jpg)](https://www.youtube.com/watch?v=V0O-TULP-uc)
+## Demo
 
-**Basic Obstacle Avoidance (Initial Version):**
-[![Basic Demo](https://img.youtube.com/vi/NocbXcP8jg0/0.jpg)](https://www.youtube.com/watch?v=NocbXcP8jg0)
+Waypoints with RViz markers:
 
-*Watch the robot navigate through multiple waypoints while avoiding obstacles in real-time!*
+[![Waypoint run](https://img.youtube.com/vi/V0O-TULP-uc/0.jpg)](https://www.youtube.com/watch?v=V0O-TULP-uc)
 
-## Features
-- ✅ **Waypoint Navigation** - Robot follows predefined coordinates (x, y positions)
-- ✅ **Real-time Obstacle Avoidance** - Uses laser scanner for collision detection
-- ✅ **Sensor Fusion** - Combines odometry and LIDAR data
-- ✅ **Proportional Control** - Smooth turning based on angle error
-- ✅ **Priority-Based Decision Making** - Safety-first navigation logic
-- ✅ **Multi-Goal Mission Execution** - Completes full path and returns to start
+First version, obstacle avoidance only:
 
-## Technical Implementation
+[![Obstacle avoidance](https://img.youtube.com/vi/NocbXcP8jg0/0.jpg)](https://www.youtube.com/watch?v=NocbXcP8jg0)
 
-### Navigation Algorithm
-The robot uses a priority-based finite state machine:
-1. **Priority 1:** Obstacle avoidance (safety first)
-2. **Priority 2:** Turn toward goal if misaligned
-3. **Priority 3:** Drive forward to waypoint
+## How it works
 
-### Key Concepts
-- **Distance Calculation:** Euclidean distance using Pythagorean theorem
-- **Angle Calculation:** `atan2()` for heading computation
-- **Proportional Control:** Turn rate proportional to angle error
-- **Goal Detection:** Waypoint considered reached within 0.3m threshold
+The node runs a 10 Hz loop. Each tick it checks these three things in order:
 
-## Setup
+1. **Obstacle within 0.5 m** in the front 60° of the scan: it backs up slowly and turns right.
+2. **Heading error above 0.2 rad (about 11°)**: it turns toward the waypoint, with turn rate = 2.0 × heading error, while creeping forward.
+3. **Otherwise**: it drives at 0.3 m/s with a small heading correction.
 
-### Prerequisites
-- Ubuntu 24.04
-- ROS2 Jazzy
-- TurtleBot3 packages
+A waypoint counts as reached within 0.3 m. Yaw comes from the odometry quaternion, and the heading error is wrapped to [-π, π].
 
-### Installation
+The default route is a 2 m square: (2, 0) → (2, 2) → (0, 2) → (0, 0).
+
+Waypoints are published as markers on `/waypoint_markers`. Green means not visited yet, yellow is the current target, and red means done.
+
+## Running it
+
+Tested on Ubuntu 24.04 with ROS 2 Jazzy.
+
 ```bash
-# Install dependencies
-sudo apt update
-sudo apt install ros-jazzy-turtlebot3* -y
+sudo apt install ros-jazzy-turtlebot3*
 
-# Clone the repository
 git clone https://github.com/Adhree1/autonomous-nav-ros2.git
-cd autonomous-nav-ros2
-
-# Build the workspace
-cd ros2_ws
+cd autonomous-nav-ros2/ros2_ws
 colcon build
 source install/setup.bash
-```
-
-## Running the Robot
-
-### Terminal 1 - Start Simulation
-```bash
 export TURTLEBOT3_MODEL=burger
-ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py
 ```
 
-### Terminal 2 - Run Navigator
+To start Gazebo and the navigator together:
+
 ```bash
-cd ~/autonomous-nav-ros2/ros2_ws
-source install/setup.bash
-ros2 run autonomous_navigator navigator
+ros2 launch autonomous_navigator navigation_demo.launch.py
 ```
 
-The robot will automatically navigate through 4 waypoints:
-- Waypoint 1: (2.0, 0.0) - 2 meters forward
-- Waypoint 2: (2.0, 2.0) - 2 meters left
-- Waypoint 3: (0.0, 2.0) - Return along x-axis
-- Waypoint 4: (0.0, 0.0) - Return to start
+Add `use_rviz:=true` to that command to open RViz as well. In RViz, add a MarkerArray display on `/waypoint_markers`.
 
-## Project Structure
-```
-autonomous-nav-ros2/
-├── ros2_ws/
-│   └── src/
-│       └── autonomous_navigator/
-│           ├── autonomous_navigator/
-│           │   └── navigator.py          # Main navigation node
-│           ├── package.xml
-│           └── setup.py
-└── README.md
+You can also run them separately:
+
+```bash
+ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py
+ros2 run autonomous_navigator navigator   # in a second terminal
 ```
 
-## How It Works
+## Known issues
 
-### Sensor Inputs
-- **Laser Scanner (`/scan`):** 360° obstacle detection
-- **Odometry (`/odom`):** Robot position (x, y, yaw)
+- Avoidance always turns right. In some spots it gets stuck going back and forth between an obstacle and the goal.
+- Waypoints are hardcoded in `navigator.py`.
+- It runs on raw odometry, so position drifts on longer runs.
 
-### Control Output
-- **Velocity Commands (`/cmd_vel`):** Linear and angular velocity
+## Next
 
-### Navigation Logic
-```python
-if obstacle_detected:
-    turn_to_avoid()
-elif not_facing_goal:
-    turn_toward_goal()
-else:
-    drive_to_goal()
+- Load waypoints from ROS parameters
+- Replace the right-turn rule with a proper local planner, or use Nav2
+
+## Layout
+
+```
+ros2_ws/src/autonomous_navigator/
+├── autonomous_navigator/navigator.py   # the node
+├── launch/navigation_demo.launch.py    # Gazebo + node (+ RViz)
+├── package.xml
+└── setup.py
 ```
 
-## Future Enhancements
-🚧 Dynamic waypoint configuration via parameters  
-🚧 Launch file for single-command startup  
-🚧 Path visualization in RViz  
-🚧 Advanced path planning (A*, RRT)  
-🚧 Dynamic obstacle tracking  
-
-## Skills Demonstrated
-- ROS2 node development in Python
-- Sensor data processing (LIDAR, odometry)
-- Control algorithms (proportional control)
-- State machine design
-- Coordinate geometry and trigonometry
-- Git version control
-
-## License
-MIT License - feel free to use for learning!
-
-## Author
-Built as a learning project to demonstrate ROS2 navigation concepts.
+MIT licensed.
